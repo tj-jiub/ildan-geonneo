@@ -1,0 +1,1 @@
+import{defineConfig}from'vite';export default defineConfig({server:{watch:{ignored:['**/.shots/**','**/backup/**','**/blender/**','**/assets/**']}},base:'./',plugins:[{name:'og',transformIndexHtml:h=>process.env.SITE?h.replace('content="./og.jpg"',`content="${process.env.SITE}og.jpg"`):h}],build:{target:'es2022',chunkSizeWarningLimit:1500}});
