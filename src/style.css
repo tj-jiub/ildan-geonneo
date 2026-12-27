@@ -13,7 +13,7 @@ kbd{font:900 .86em/1 "Gothic A1",sans-serif;display:inline-block;background:#fff
 #dots{position:absolute;left:50%;top:calc(var(--st) + 8px);transform:translateX(-50%);display:flex;gap:7px;align-items:center;font-weight:900;font-size:16px;white-space:nowrap;background:#0f1012a6;border-radius:99px;padding:.35em 1em}#dots:empty{display:none}#dots i{width:9px;height:9px;border-radius:50%;background:#fff6;box-shadow:0 0 5px #0005}#dots i.d{background:#fff}#dots i.n{background:var(--red);width:26px;border-radius:5px}
 #say{position:absolute;left:50%;bottom:calc(var(--sb) + var(--vh)*3);transform:translateX(-50%);font-size:clamp(18px,calc(var(--vh)*3.1),27px);font-weight:900;white-space:nowrap;opacity:0;transition:opacity .35s}#say.on{opacity:1}#say b{font-size:.62em;margin-right:.7em;padding:.3em .6em;border-radius:7px;background:#fff;color:var(--ink);vertical-align:.12em;text-shadow:none}#say.h b{background:var(--red);color:#140500}
 #hint{position:absolute;left:50%;top:calc(var(--st) + 56px);transform:translateX(-50%);background:#0f1012d9;border-radius:14px;padding:.7em 1.2em;font-size:clamp(16px,calc(var(--vh)*2.5),21px);text-shadow:none;max-width:min(680px,calc(var(--vw)*72));text-align:center;text-wrap:balance;animation:in .7s ease-out}
-#pz{position:absolute;right:var(--sr);top:var(--st);pointer-events:auto;width:48px;height:48px;padding:0;display:flex;gap:6px;justify-content:center;align-items:center}#pz i{width:6px;height:18px;border-radius:2px;background:#fff}
+#pz{position:absolute;z-index:1;right:var(--sr);top:var(--st);pointer-events:auto;width:48px;height:48px;padding:0;display:flex;gap:6px;justify-content:center;align-items:center}#pz i{width:6px;height:18px;border-radius:2px;background:#fff}
 @keyframes in{from{opacity:0}}
 
 /* 손가락 단추 */

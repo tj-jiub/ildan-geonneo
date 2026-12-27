@@ -1,6 +1,7 @@
 // 물리 세상 하나. 물결, 뜨는 물건, 장애물, 사람을 1초에 120번 계산한다. 화면은 모른다(노드에서도 돈다).
 import { DT, G, ENV, BODY, grp, M, Player } from './body.js';
 import { course, vault } from './course.js';
+import { meet } from './mates.js';
 const { V, Q, rv, rq, lv, av } = M;
 // 물결. 셰이더(water.js)도 같은 표를 쓴다: [방향x, 방향z, 촘촘함, 빠르기, 높이]
 export const WAVES = [[.35, .94, .42, 1.15, .1], [-.8, .6, .71, 1.6, .055], [.95, -.3, 1.15, 2.1, .03]];
@@ -22,7 +23,7 @@ export class Sim {
   step(I) { this.t += DT; this.n++; const t = this.t, p = this.p; this.pre?.(I);
     for (const o of this.kin) { const [a, q] = o.o.kin(t); if (a) o.body.setNextKinematicTranslation(a); if (q) o.body.setNextKinematicRotation(q) }
     for (const o of this.floats) { const b = o.body, { pts, k, tie } = o.o.float, m = b.mass(), q = rq(b), c = rv(b); for (const a of pts) { const w = V(...a).applyQuaternion(q).add(c), s = M.cl((this.wave(w.x, w.z) - w.y) / .5 + .5), vv = b.velocityAtPoint(w); if (s > 0) b.applyImpulseAtPoint({ x: -vv.x * s * m * 1.2 * DT / pts.length, y: (k * G * s - vv.y * 3.2 * s) * m * DT / pts.length, z: -vv.z * s * m * 1.2 * DT / pts.length }, w, true) } if (tie) b.applyImpulse({ x: (tie[0] - c.x) * m * 9 * DT, y: 0, z: (tie[1] - c.z) * m * 9 * DT }, true) }
-    for (const f of this.push) f(p); p.step(I); const v0 = lv(p.b.chest), h0 = lv(p.b.pel); this.world.step(); const hit = Math.max(lv(p.b.chest).sub(v0).length(), lv(p.b.pel).sub(h0).length()); this.hit = hit; if (hit > 3.6 && p.st != 'limp' && p.st != 'wet' && p.st != 'hang' && p.st != 'climb') p.knock(.75 + Math.min(.6, hit * .05));
+    for (const f of this.push) f(p); if (this.mates) I = meet(this, I); else { this.holding = null; p.hug = null } p.step(I); const v0 = lv(p.b.chest), h0 = lv(p.b.pel); this.world.step(); const hit = Math.max(lv(p.b.chest).sub(v0).length(), lv(p.b.pel).sub(h0).length()); this.hit = hit; if (hit > 3.6 && p.st != 'limp' && p.st != 'wet' && p.st != 'hang' && p.st != 'climb') p.knock(.75 + Math.min(.6, hit * .05));
     if (!this.started && (I.x || I.z || I.hold)) { this.started = true; this.ev('start') } if (this.started && !this.done) this.time += DT; this.rule?.();
     if (p.st == 'wet' && p.wet > 1 && !this.done) { this.falls++; this.spawn(true); this.ev('respawn') }
     for (let i = this.check + 1; i < this.checks.length; i++) if (p.st == 'stand' && p.com.z > this.checks[i].z - .8 && Math.abs(p.com.x) < 6) { this.check = i; this.ev('check', i) } }
