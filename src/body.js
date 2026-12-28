@@ -4,7 +4,8 @@ export const DT = 1 / 120, G = 15;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = (x = 0, y = 0, z = 0, w = 1) => new THREE.Quaternion(x, y, z, w);
 const qx = a => Q().setFromAxisAngle(V(1, 0, 0), a), qy = a => Q().setFromAxisAngle(V(0, 1, 0), a), qz = a => Q().setFromAxisAngle(V(0, 0, 1), a);
 const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
-export const ENV = 1, BODY = 2, grp = (m, f) => (m << 16) | f;
+// MATE: 친구 몸(다른 기기에서 받은 자세대로 옮기는 몸). 내 몸하고만 부딪히고, 장애물이나 발밑 찾기에는 걸리지 않는다
+export const ENV = 1, BODY = 2, MATE = 4, grp = (m, f) => (m << 16) | f;
 // 이름: [가운데 자리, 무게, 충돌 모양(반길이, 반지름), 길이]. 팔다리는 곧게 내린 상태가 기준이다
 const PARTS = {
   pel: [[0, .96, -.01], 13, [.05, .125], .3], chest: [[0, 1.28, -.02], 17, [.1, .155], .42], head: [[0, 1.63, .03], 4.6, [.03, .11], .24],
@@ -14,7 +15,7 @@ const PARTS = {
 const JOINTS = [['pel', 'chest', [0, 1.09, -.02], 14], ['chest', 'head', [0, 1.49, .01], 13], ['chest', 'ual', [.181, 1.369, 0], 13], ['chest', 'uar', [-.181, 1.369, 0], 13], ['pel', 'thl', [.105, .915, 0], 17], ['pel', 'thr', [-.105, .915, 0], 17]];
 const HINGES = [['ual', 'lal', [.181, 1.112, 0], -2.5, .02, 16], ['uar', 'lar', [-.181, 1.112, 0], -2.5, .02, 16], ['thl', 'cal', [.105, .475, 0], -.02, 2.5, 19], ['thr', 'car', [-.105, .475, 0], -.02, 2.5, 19]];
 const HAND = V(0, -.195, 0), LIMB = { ual: 'lal', uar: 'lar', thl: 'cal', thr: 'car' };
-export const NAMES = Object.keys(PARTS);
+export const NAMES = Object.keys(PARTS), SHAPE = NAMES.map(n => PARTS[n][2]);
 
 // 자세. 팔다리는 "어느 쪽을 향하는가"로 적는다. 앞이 +z, 왼쪽이 +x
 const base = () => ({ pel: Q(), sp: qx(.04), hd: Q(), ual: V(.2, -1, .02), lal: V(.1, -1, .25), uar: V(-.2, -1, .02), lar: V(-.1, -1, .25), thl: V(.07, -1, .04), cal: V(.03, -1, -.04), thr: V(-.07, -1, .04), car: V(-.03, -1, -.04), curl: .4 });
@@ -43,7 +44,7 @@ function limb(u, l, side, arm) { u = u.clone().normalize(); l = l.clone().normal
 export class Player { static lib = { POSE, runPose, base };
   constructor(R, sim) { this.R = R; this.sim = sim; const w = sim.world; this.b = {}; this.mass = 0; this.on = null; this.ev = sim.ev; this.cols = [];
     for (const n of NAMES) { const [c, m, [h, r], L] = PARTS[n], i = m * L * L / 6 + .004, tw = ['pel', 'chest', 'head'].includes(n) ? i : i * .45; const b = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(...c).setAdditionalMassProperties(m, { x: 0, y: 0, z: 0 }, { x: i, y: tw, z: i }, { x: 0, y: 0, z: 0, w: 1 }).setCanSleep(false).setAngularDamping(.25).setSoftCcdPrediction(.3));
-      const col = w.createCollider(R.ColliderDesc.capsule(h, r).setDensity(0).setFriction(.35).setRestitution(.05).setCollisionGroups(grp(BODY, ENV)), b); this.cols.push([n, col]); this.b[n] = b; this.mass += m; b.home = V(...c); b.m = m }
+      const col = w.createCollider(R.ColliderDesc.capsule(h, r).setDensity(0).setFriction(.35).setRestitution(.05).setCollisionGroups(grp(BODY, ENV | MATE)), b); this.cols.push([n, col]); this.b[n] = b; this.mass += m; b.home = V(...c); b.m = m }
     const an = (n, p) => { const c = PARTS[n][0]; return { x: p[0] - c[0], y: p[1] - c[1], z: p[2] - c[2] } };
     // Rapier 0.21은 구형 관절을 일반 관절로 돌려준다. 모터를 쓰려고 종류를 바로잡는다
     this.j = JOINTS.map(([a, b, p, k]) => { const j = w.createImpulseJoint(R.JointData.spherical(an(a, p), an(b, p)), this.b[a], this.b[b], true); if (!j.configureMotor) Object.setPrototypeOf(j, R.SphericalImpulseJoint.prototype); return [j, a, b, k] });
@@ -61,8 +62,8 @@ export class Player { static lib = { POSE, runPose, base };
     const A = this.R.JointAxis; for (const [j, , b, w] of this.j) { const q = rel[b], s = q.w < 0 ? -1 : 1, f = w * w * k, d = 2 * w * Math.sqrt(k) * .8 + .6; j.configureMotor(A.AngX, 2 * Math.asin(cl(q.x * s, -1, 1)), 0, f, d); j.configureMotor(A.AngY, 2 * Math.asin(cl(q.y * s, -1, 1)), 0, f, d); j.configureMotor(A.AngZ, 2 * Math.asin(cl(q.z * s, -1, 1)), 0, f, d) }
     for (const [j, a, , w] of this.h) j.configureMotor(ang[a], 0, w * w * k, 2 * w * Math.sqrt(k) * .8 + .6) }
   to(p, r) { const k = 1 - Math.exp(-r * DT), P = this.P; for (const n in p) if (n == 'curl') P.curl = lerp(P.curl, p.curl, k); else if (p[n].isQuaternion) P[n].slerp(p[n], k); else P[n].lerp(p[n].normalize(), k) }
-  legs(on) { if (this._legs === on) return; this._legs = on; for (const [n, c] of this.cols) if (/^(th|ca)/.test(n)) c.setCollisionGroups(grp(BODY, on ? ENV : 0)) }
-  solid(on) { for (const [, c] of this.cols) c.setCollisionGroups(grp(BODY, on ? ENV : 0)); this._legs = undefined }
+  legs(on) { if (this._legs === on) return; this._legs = on; for (const [n, c] of this.cols) if (/^(th|ca)/.test(n)) c.setCollisionGroups(grp(BODY, on ? ENV | MATE : MATE)) }
+  solid(on) { for (const [, c] of this.cols) c.setCollisionGroups(grp(BODY, on ? ENV | MATE : 0)); this._legs = undefined }
   // 물에서 단으로 기어오른다. s 는 오르는 쪽(+1 이면 왼쪽 가장자리)
   climb(c, s) { const k = V(s * (c.w + .45), c.y - 1.95, c.z); this.put(k, -s * Math.PI / 2); this.solid(false); this.st = 'climb'; this.cl = { c, s, t: 0 }; this.ev('emerge') }
   climbing() { const { c, s } = this.cl, t = Math.min(1, (this.cl.t += DT) / 1.35), K = [[0, .45, -.95], [.3, .37, -.1], [.62, .16, .52], [.86, -.35, .86], [1, -.6, .96]]; let i = 0; while (i < 3 && t > K[i + 1][0]) i++; const [a, x0, y0] = K[i], [b, x1, y1] = K[i + 1], u = cl((t - a) / (b - a)), e = u * u * (3 - 2 * u), w = 15;

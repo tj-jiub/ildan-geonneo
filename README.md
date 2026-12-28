@@ -29,7 +29,7 @@
 | `src/main.js`, `src/view.js` | 화면 흐름과 조작 / 카메라 |
 | `src/scene.js`, `src/water.js`, `src/stage.js`, `src/gfx.js`, `src/look.js` | 장면, 물, 하늘과 화질, 후처리, 재질 |
 | `src/talk.js` | 캐스터와 해설위원. 목소리는 기기에 든 한국어 음성만 쓴다 |
-| `src/mates.js` | 친구와 닿는 일: 부딪히기, 붙잡기, 밧줄 함께 쓰기 |
+| `src/mates.js` | 친구와 닿는 일: 부딪히기, 붙잡기, 밧줄 함께 쓰기. 친구 몸은 받은 자세대로 옮기는 단단한 몸으로 내 물리 세상에 둔다 |
 | `src/net.js` | 친구와 함께. 방 번호 다섯 글자로 서로 바로 연결한다(PeerJS) |
 | `src/props2.js` | 겨울 호수와 야간 항구의 장애물, 배경 |
 | `src/text.js` | 화면에 나오는 말. 문구는 여기만 고치면 된다 |

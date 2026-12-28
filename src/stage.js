@@ -1,6 +1,8 @@
 // 화면, 하늘, 해, 화질. 하늘 사진에서 해의 자리를 찾아 그림자와 맞춘다.
 import * as T from 'three'; import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'; import { post, haze, LOOK } from './gfx.js'; import { SC } from './util.js';
 export const touch = matchMedia('(pointer:coarse)').matches;
+// 휴대폰(아이폰, 안드로이드 모두 손가락 화면이면 touch): 화면 배율 상한, 그림자를 몇 장면마다 새로 그릴지
+export const PHONE = { ratio: 1.5, shadowEvery: 2 };
 // 화질: [효과, 계단 현상 줄이기, 점의 수, 그림자]
 export const LV = touch ? [[1, 4, 1.5e6, 2048], [1, 2, 1.2e6, 1024], [0, 2, 9e5, 1024], [0, 0, 6.5e5, 1024]] : [[2, 4, 4.2e6, 4096], [2, 4, 2.6e6, 4096], [2, 2, 2.1e6, 2048], [1, 2, 1.7e6, 2048], [0, 2, 1.4e6, 2048], [0, 0, 9e5, 1024]];
 // 맵의 공기: 하늘 그림, 하늘 밝기, 둘레 빛, 해 [색, 세기], 안개 [색, 시작, 끝], 색 보정. dir 이 있으면 그쪽에서 비춘다(밤에는 조명탑)
@@ -8,7 +10,7 @@ export const AIR = { han: { f: 'sky', bg: 1.25, env: 1.25, sun: [0xffe9c8, 5.6],
 export async function stage(canvas, tick, first = 'han') {
   const ren = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFShadowMap; ren.shadowMap.autoUpdate = false; ren.toneMapping = T.ACESFilmicToneMapping; ren.autoClear = false; ren.debug.checkShaderErrors = /dbg/.test(location.search);
   const sc = new T.Scene, cam = new T.PerspectiveCamera(50, 1, .08, 1200), st = { ren, sc, cam, lv: touch ? 1 : 2 }; sc.add(cam);
-  st.fit = () => { ren.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(LV[st.lv][2] / (SC.w * SC.h)))); ren.setSize(SC.w, SC.h, false); cam.aspect = SC.w / SC.h; cam.updateProjectionMatrix(); st.pp?.size() }; addEventListener('resize', st.fit); addEventListener('orientationchange', () => setTimeout(st.fit, 250)); st.fit();
+  st.fit = () => { ren.setPixelRatio(Math.min(devicePixelRatio, touch ? PHONE.ratio : 2, Math.sqrt(LV[st.lv][2] / (SC.w * SC.h)))); ren.setSize(SC.w, SC.h, false); cam.aspect = SC.w / SC.h; cam.updateProjectionMatrix(); st.pp?.size() }; addEventListener('resize', st.fit); addEventListener('orientationchange', () => setTimeout(st.fit, 250)); st.fit();
   // 맵마다 다른 하늘. 사진에서 가장 밝은 곳(해나 달)을 찾아 그쪽을 늘 같은 방위에 둔다
   const AZ = -128 * Math.PI / 180, SUN = st.SUN = new T.Vector3(0, 1, 0), LD = new T.Vector3(0, 1, 0), skies = {}; sc.fog = new T.Fog(0x9fbdd8, 110, 900); haze([Math.cos(.6) * Math.sin(AZ), Math.sin(.6), Math.cos(.6) * Math.cos(AZ)]);
   const readSky = async k => { const h = await new HDRLoader().loadAsync(`./sky/${AIR[k].f}.hdr`), { data: d, width: w, height: H } = h.image, L = i => T.DataUtils.fromHalfFloat(d[i]) + T.DataUtils.fromHalfFloat(d[i + 1]); let sx = 0, sy = 0, sw = 0, mx = 0, av = 0; for (let i = 0; i < w * H * .5; i++) mx = Math.max(mx, L(i * 4)); for (let i = 0; i < w * H * .5; i++) { const v = L(i * 4); if (v > mx * .6) { sx += i % w; sy += i / w | 0; sw++ } } const top = T.DataUtils.toHalfFloat(24); for (let i = 0; i < d.length; i++) if (i % 4 < 3 && d[i] > top) d[i] = top; for (let i = 0; i < w * H * .5; i++) av += L(i * 4);
@@ -19,7 +21,7 @@ export async function stage(canvas, tick, first = 'han') {
   const sun = st.sun = new T.DirectionalLight(0xffe9c8, 5.6), SR = touch ? 20 : 26; sun.castShadow = true; sun.shadow.normalBias = .03; sun.shadow.bias = -.0002; Object.assign(sun.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 1, far: 170 }); sc.add(sun, sun.target);
   st.light = p => { const g = 1.5; sun.target.position.set(Math.round(p.x / g) * g, 0, Math.round((p.z + 5) / g) * g); sun.position.copy(sun.target.position).addScaledVector(LD, 80) }; await st.air(first); tick?.();
   st.setLv = i => { st.lv = Math.max(0, Math.min(LV.length - 1, i)); const [q, s, , m] = LV[st.lv]; pp.q = q; if (sun.shadow.mapSize.x != m) { sun.shadow.mapSize.setScalar(m); sun.shadow.map?.dispose(); sun.shadow.map = null } if (pp.A.samples != s) { pp.A.samples = s; pp.A.dispose() } st.fit() };
-  st.draw = () => { ren.shadowMap.needsUpdate = true; const b = sc.background; pp.draw(() => { cam.layers.set(0); ren.render(sc, cam) }, () => { if (pp.q < 2) return; sc.background = null; ren.shadowMap.needsUpdate = false; cam.layers.set(1); sc.matrixWorldAutoUpdate = false; ren.render(sc, cam); sc.matrixWorldAutoUpdate = true; sc.background = b; cam.layers.set(0) }) };
+  let fr = 0; st.draw = () => { ren.shadowMap.needsUpdate = !touch || !sun.shadow.map || ++fr % PHONE.shadowEvery == 0; const b = sc.background; pp.draw(() => { cam.layers.set(0); ren.render(sc, cam) }, () => { if (pp.q < 2) return; sc.background = null; ren.shadowMap.needsUpdate = false; cam.layers.set(1); sc.matrixWorldAutoUpdate = false; ren.render(sc, cam); sc.matrixWorldAutoUpdate = true; sc.background = b; cam.layers.set(0) }) };
   st.warm = async () => { const off = [], cull = []; sc.traverse(o => { if (!o.visible) { off.push(o); o.visible = true } if (o.isMesh && o.frustumCulled) { cull.push(o); o.frustumCulled = false } }); ren.setRenderTarget(pp.A); await ren.compileAsync(sc, cam).catch(() => 0); ren.setRenderTarget(null); st.draw(); for (const o of cull) o.frustumCulled = true; for (const o of off) o.visible = false };
   st.setLv(st.lv);
   // 프레임을 보고 화질을 맞춘다. 낮춰도 빨라지지 않으면(배터리 절전으로 30프레임에 묶인 경우 등) 되돌린다
